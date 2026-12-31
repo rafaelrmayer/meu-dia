@@ -1,4 +1,4 @@
-const C='meudia-v0.4',A=['./','index.html','manifest.json','icone-192.png','icone-512.png','privacidade.html'];
+const C='meudia-v0.5',A=['./','index.html','manifest.json','icone-192.png','icone-512.png','privacidade.html'];
 const urls=new Set(A.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(A))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('meudia-')&&k!==C).map(k=>caches.delete(k))))));
