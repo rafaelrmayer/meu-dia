@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meu dia</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600&display=swap">
+<meta name="claude:search" content="Diário visual com fotos e voz. Um adulto registra momentos do dia e a pessoa toca nas fotos para mostrar o que aconteceu. Protótipo de apoio à comunicação.">
+<style>
+:root{--bg:#eef3f4;--card:#fff;--ink:#17313a;--ac:#0f6e7c;--on:#fff;--soft:#d5e3e6;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#102026;--card:#1a2f37;--ink:#e8f2f4;--ac:#5cc4d1;--on:#08252b;--soft:#2b444d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#102026;--card:#1a2f37;--ink:#e8f2f4;--ac:#5cc4d1;--on:#08252b;--soft:#2b444d;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:14px}h1{margin:4px 0;font-size:2rem}p{margin:4px 0 12px}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 14px;min-height:48px;background:var(--soft);color:var(--ink);cursor:pointer}
+.on{background:var(--ac);color:var(--on)}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.btn{display:block;text-align:center;margin:12px 0;font-size:1.15rem}.btn input{position:absolute;opacity:0;width:1px;height:1px}.btn:focus-within{outline:3px solid var(--ink)}
+.item{background:var(--card);border-radius:14px;padding:10px;margin-bottom:12px}
+img{display:block;width:100%;border-radius:10px;object-fit:cover}.item img{max-height:220px;margin-bottom:8px}
+.item input[type=text]{width:100%;font:inherit;padding:10px;margin-bottom:8px;border:2px solid var(--soft);border-radius:10px;background:var(--card);color:var(--ink)}
+#grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}#grid button{padding:6px;background:var(--card)}#grid img{aspect-ratio:1}
+#big{position:fixed;inset:0;background:var(--bg);padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px}
+#big[hidden]{display:none}#big img{flex:1;min-height:0;object-fit:contain}#frase{font-size:1.5rem;text-align:center;margin:0}
+
+/* sumi-ê: papel washi, tinta e um selo vermelho */
+:root{--bg:#eeede8;--card:#f9f8f4;--ink:#1b1b1a;--ac:#1b1b1a;--on:#f9f8f4;--soft:#dcdad3}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141413;--card:#1f1f1d;--ink:#eceae3;--ac:#eceae3;--on:#141413;--soft:#373633}}
+:root[data-theme=dark]{--bg:#141413;--card:#1f1f1d;--ink:#eceae3;--ac:#eceae3;--on:#141413;--soft:#373633}
+body{font-family:"Shippori Mincho","Hiragino Mincho ProN",Georgia,serif}
+h1{display:flex;align-items:center;gap:12px;font-size:2.4rem;font-weight:600}
+h1::after{content:"";width:22px;height:22px;background:#b8322a;border-radius:4px 6px 3px 5px;transform:rotate(-4deg)}
+#traco{display:block;width:100%;height:18px;margin-bottom:12px;fill:var(--ink)}
+button,.btn{border-radius:14px 9px 15px 10px}
+.item,#grid button{border:2px solid var(--ink);border-radius:5px 12px 6px 10px}
+#dias{display:flex;align-items:center;gap:8px;margin-bottom:10px}#dias p{flex:1;text-align:center;margin:0}#dias button:disabled{opacity:.3}
+</style><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-192.png">
+</head><body>
+<main>
+<h1>Meu dia</h1><svg id="traco" viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 11C40 3 120 4 190 7S280 6 297 3c-8 6-40 9-90 9S60 11 8 16Z"/></svg>
+<div id="dias"><button id="ant" aria-label="Dia anterior">‹</button><p id="data"></p><button id="prox" aria-label="Dia seguinte">›</button></div>
+<div class="row"><button id="tC" class="on">Contar</button><button id="tR">Registrar</button></div>
+<p id="aviso" role="status"></p>
+<section id="contar"><div id="grid"></div></section>
+<section id="registrar" hidden><label class="btn on">📷 Tirar foto<input id="foto" type="file" accept="image/*" capture="environment"></label><div id="lista"></div></section>
+</main>
+<div id="big" hidden><img id="bImg" alt="Foto escolhida"><p id="frase"></p>
+<div class="row" id="reacoes"><button data-r="gostei">👍<br>Gostei</button><button data-r="nao">👎<br>Não gostei</button><button data-r="denovo">🔁<br>Quero de novo</button></div>
+<div class="row"><button id="ouvir">🔊 Ouvir</button><button id="voltar">Voltar</button></div></div>
+<script>
+const $=id=>document.getElementById(id);let db,itens=[],atual,rec,som;
+const hoje=new Date().toLocaleDateString('sv');
+let ver=hoje;
+const dias=()=>[...new Set([...itens.map(i=>i.dia),hoje])].sort();
+function mudar(n){const d=dias();ver=d[d.indexOf(ver)+n]||ver;desenhar()}
+$('ant').onclick=()=>mudar(-1);$('prox').onclick=()=>mudar(1);
+const aviso=t=>$('aviso').textContent=t;
+const semSalvar=()=>aviso('Não foi possível salvar neste aparelho. As fotos somem ao fechar a página.');
+function tx(fn){try{const s=db.transaction('f','readwrite');s.onerror=s.onabort=semSalvar;fn(s.objectStore('f'))}catch(e){semSalvar()}}
+const salvar=i=>tx(s=>s.put(i));
+function el(tag,props,...f){const e=Object.assign(document.createElement(tag),props);e.append(...f);return e}
+const hora=i=>new Date(i.id).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+function desenhar(){
+ const d=dias();if(!d.includes(ver))ver=hoje;
+ $('data').textContent=new Date(ver+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+ $('ant').disabled=ver===d[0];$('prox').disabled=ver===d[d.length-1];
+ const dia=itens.filter(i=>i.dia===ver).sort((a,b)=>a.id-b.id),vis=dia.filter(i=>!i.oculta);
+ $('grid').replaceChildren(...vis.map(i=>el('button',{onclick:()=>abrir(i)},el('img',{src:i.img,alt:i.texto||'Foto das '+hora(i)}),({gostei:'👍 ',nao:'👎 ',denovo:'🔁 '}[i.r]||'')+hora(i))));
+ if(!vis.length)$('grid').append(el('p',{textContent:'Ainda não há fotos neste dia. Toque em Registrar para tirar a primeira.'}));
+ $('lista').replaceChildren(...dia.map(i=>{
+  const t=el('input',{type:'text',value:i.texto||'',placeholder:'Frase curta (opcional)',onchange:()=>{i.texto=t.value;salvar(i);desenhar()}});
+  const g=el('button',{textContent:rec&&rec.item===i?'⏹ Parar':i.audio?'🎙 Regravar':'🎙 Gravar voz',onclick:()=>gravar(i)});
+  const h=el('button',{textContent:i.oculta?'Mostrar':'Esconder',onclick:()=>{i.oculta=!i.oculta;salvar(i);desenhar()}});
+  const x=el('button',{textContent:'Apagar',onclick:()=>{if(x.dataset.ok){itens=itens.filter(v=>v!==i);tx(s=>s.delete(i.id));desenhar()}else{x.dataset.ok=1;x.textContent='Confirmar?'}}});
+  return el('div',{className:'item'},el('img',{src:i.img,alt:'Foto das '+hora(i)}),t,el('div',{className:'row'},g,h,x))}));
+}
+$('foto').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();
+ im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),c=el('canvas',{width:im.width*k,height:im.height*k});c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+  const i={id:Date.now(),dia:hoje,img:c.toDataURL('image/jpeg',.8),texto:''};itens.push(i);ver=hoje;salvar(i);desenhar()};
+ im.onerror=()=>aviso('Não consegui abrir essa imagem. Tente outra foto.');im.src=u;e.target.value=''};
+async function gravar(i){
+ if(rec){rec.stop();return}
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),partes=[];rec=new MediaRecorder(s);rec.item=i;
+  rec.ondataavailable=e=>partes.push(e.data);
+  rec.onstop=()=>{s.getTracks().forEach(t=>t.stop());const r=new FileReader();r.onload=()=>{i.audio=r.result;salvar(i);desenhar()};r.readAsDataURL(new Blob(partes,{type:rec.mimeType}));rec=null};
+  rec.start();desenhar()}
+ catch(e){rec=null;aviso('O microfone não está disponível aqui. Escreva a frase e o celular lê em voz alta.')}
+}
+function parar(){if(som){som.pause();som=null}if(window.speechSynthesis)speechSynthesis.cancel()}
+function ouvir(){parar();if(atual.audio){som=new Audio(atual.audio);som.play().catch(()=>aviso('Não consegui tocar o áudio.'))}else if(atual.texto&&window.speechSynthesis){const f=new SpeechSynthesisUtterance(atual.texto);f.lang='pt-BR';speechSynthesis.speak(f)}}
+function marcar(){document.querySelectorAll('[data-r]').forEach(b=>b.className=atual.r===b.dataset.r?'on':'')}
+function abrir(i){atual=i;$('bImg').src=i.img;$('frase').textContent=i.texto;$('ouvir').hidden=!(i.audio||i.texto);$('big').hidden=false;marcar();ouvir()}
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{atual.r=atual.r===b.dataset.r?'':b.dataset.r;salvar(atual);marcar();desenhar()});
+$('ouvir').onclick=ouvir;$('voltar').onclick=()=>{parar();$('big').hidden=true};
+function aba(r){$('registrar').hidden=!r;$('contar').hidden=r;$('tR').className=r?'on':'';$('tC').className=r?'':'on';desenhar()}
+$('tC').onclick=()=>aba(false);$('tR').onclick=()=>aba(true);
+desenhar();
+try{const q=indexedDB.open('meudia',1);q.onupgradeneeded=()=>q.result.createObjectStore('f',{keyPath:'id'});
+ q.onsuccess=()=>{db=q.result;const g=db.transaction('f').objectStore('f').getAll();g.onsuccess=()=>{itens=g.result.concat(itens.filter(i=>!g.result.some(v=>v.id===i.id)));itens.forEach(salvar);desenhar()}};
+ q.onerror=semSalvar}catch(e){semSalvar()}
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body></html>
