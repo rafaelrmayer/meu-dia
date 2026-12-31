@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Meu Dia — protótipo v0.2</title>
+<title>Meu Dia — protótipo v0.3</title>
 
 <meta name="claude:search" content="Diário visual com fotos e voz. Um adulto registra momentos do dia e a pessoa toca nas fotos para mostrar o que aconteceu. Protótipo de apoio à comunicação.">
 <style>
@@ -33,13 +33,13 @@ button,.btn{border-radius:14px 9px 15px 10px}
 #dias{display:flex;align-items:center;gap:8px;margin-bottom:10px}#dias p{flex:1;text-align:center;margin:0}#dias button:disabled{opacity:.3}
 dialog{background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:12px;max-width:420px;width:calc(100% - 32px)}dialog::backdrop{background:#0009}dialog input{display:block;width:100%;font:inherit;padding:12px;margin:8px 0} :focus-visible{outline:3px solid var(--ink);outline-offset:3px}</style><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-192.png">
 </head><body>
-<main><p role="note">Protótipo v0.2 — somente dados fictícios. Armazenamento local não criptografado.</p>
+<main><p role="note">Protótipo v0.3 — somente dados fictícios. Armazenamento local não criptografado.</p>
 <h1>Meu dia</h1><svg id="traco" viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 11C40 3 120 4 190 7S280 6 297 3c-8 6-40 9-90 9S60 11 8 16Z"/></svg>
 <div id="dias"><button id="ant" aria-label="Dia anterior">‹</button><p id="data"></p><button id="prox" aria-label="Dia seguinte">›</button></div>
 <div class="row"><button id="tC" class="on">Contar</button><button id="tR">Registrar</button></div>
 <p id="aviso" role="status"></p>
 <section id="contar"><div id="grid"></div></section>
-<section id="registrar" hidden><button id="bloquear">Bloquear área administrativa</button><label class="btn on">📷 Tirar foto<input id="foto" type="file" accept="image/*" capture="environment"></label><div id="lista"></div><button id="limpar">Apagar todos os registros</button></section>
+<section id="registrar" hidden><button id="bloquear">Bloquear área administrativa</button><label class="btn on">📷 Tirar foto<input id="foto" type="file" accept="image/*" capture="environment"></label><div id="lista"></div><button id="limpar">Limpar todos os dados</button><p>Os momentos são mantidos por até 30 dias e removidos quando o aplicativo está em uso. Sem cadastro ou envio de fotos e áudios.</p><a href="privacidade.html">Privacidade</a></section>
 <dialog id="gate" aria-labelledby="gateTitle"><form id="gateForm"><h2 id="gateTitle">Área administrativa</h2><p id="gateHint"></p><label for="pin">PIN de 6 dígitos</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"><div id="confirmBox" hidden><label for="pin2">Confirmar PIN</label><input id="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div><p id="gateStatus" role="status"></p><div class="row"><button type="submit">Continuar</button><button type="button" id="gateCancel">Cancelar</button></div></form></dialog></main>
 <div id="big" hidden><img id="bImg" alt="Foto escolhida"><p id="frase"></p>
 <div class="row" id="reacoes"><button data-r="gostei">👍<br>Gostei</button><button data-r="nao">👎<br>Não gostei</button><button data-r="denovo">🔁<br>Quero de novo</button></div>
@@ -54,7 +54,7 @@ function stored(){const raw=localStorage.getItem(PINKEY);if(!raw)return null;con
 function admin(){if(unlocked&&Date.now()>=deadline){lock();return false}return unlocked}
 function renew(){if(!unlocked)return;if(Date.now()>=deadline){lock();return}deadline=Date.now()+30000;clearTimeout(timer);timer=setTimeout(lock,30000)}
 function lock(){unlocked=false;clearTimeout(timer);aba(false);$('lista').replaceChildren()}
-function requestAdmin(){if(admin()){aba(true);return}if(!db||!crypto.subtle){aviso('Área administrativa indisponível. Use HTTPS e armazenamento local.');return}try{const setup=!stored();$('gateHint').textContent=setup?'Crie um PIN para proteger a área de registro. Guarde-o: não há recuperação nesta versão.':'Digite seu PIN para registrar momentos.';$('confirmBox').hidden=!setup;$('pin').value=$('pin2').value='';$('gateStatus').textContent='';$('gate').showModal();$('pin').focus()}catch(e){aviso('Não foi possível acessar a configuração do PIN.')}}
+function requestAdmin(){if(admin()){aba(true);return}if(!ready||limpando||!crypto.subtle){aviso('Área administrativa indisponível. Use HTTPS e armazenamento local.');return}try{const setup=!stored();$('gateHint').textContent=setup?'Crie um PIN para proteger a área de registro. Guarde-o: não há recuperação nesta versão.':'Digite seu PIN para registrar momentos.';$('confirmBox').hidden=!setup;$('pin').value=$('pin2').value='';$('gateStatus').textContent='';$('gate').showModal();$('pin').focus()}catch(e){aviso('Não foi possível acessar a configuração do PIN.')}}
 $('gateForm').onsubmit=async e=>{e.preventDefault();if(busy)return;if(Date.now()<blockedUntil){$('gateStatus').textContent='Aguarde 30 segundos após as tentativas incorretas.';return}const pin=$('pin').value,token=gateEpoch;if(!/^[0-9]{6}$/.test(pin))return;busy=true;try{const v=stored();if(!v){if(pin!==$('pin2').value){$('gateStatus').textContent='Os PINs não coincidem.';return}const salt=crypto.getRandomValues(new Uint8Array(16)),hash=await derive(pin,salt);if(token!==gateEpoch||!$('gate').open)return;localStorage.setItem(PINKEY,JSON.stringify({salt:hex(salt),hash}))}else{const salt=Uint8Array.from(v.salt.match(/../g),x=>parseInt(x,16)),hash=await derive(pin,salt);if(token!==gateEpoch||!$('gate').open)return;if(hash!==v.hash){if(++failures>=5){blockedUntil=Date.now()+30000;failures=0}$('gateStatus').textContent='PIN incorreto.';return}}failures=0;unlocked=true;deadline=Date.now()+30000;$('gate').close();aba(true);renew()}catch(e){$('gateStatus').textContent='Não foi possível verificar o PIN.'}finally{busy=false;$('pin').value=$('pin2').value=''}};
 $('gateCancel').onclick=()=>$('gate').close();$('gate').onclose=()=>{gateEpoch++;$('pin').value=$('pin2').value='';$('tR').focus()};
 $('bloquear').onclick=lock;
@@ -67,7 +67,12 @@ $('ant').onclick=()=>mudar(-1);$('prox').onclick=()=>mudar(1);
 const aviso=t=>$('aviso').textContent=t;
 const semSalvar=()=>aviso('Não foi possível salvar neste aparelho. As fotos somem ao fechar a página.');
 function tx(fn){try{const s=db.transaction('f','readwrite');s.onerror=s.onabort=semSalvar;fn(s.objectStore('f'))}catch(e){semSalvar()}}
-const salvar=i=>tx(s=>s.put(i));
+const RETENCAO=30*24*60*60*1000;
+let ready=false,limpando=false;
+const vigente=i=>Number.isFinite(i.id)&&i.id>Date.now()-RETENCAO;
+const salvar=i=>{if(ready&&!limpando&&vigente(i))tx(s=>s.put(i))};
+function expirar(){if(!ready||limpando)return;const vencidos=itens.filter(i=>!vigente(i));if(!vencidos.length)return;cancelar();itens=itens.filter(vigente);tx(s=>vencidos.forEach(i=>s.delete(i.id)));if(atual&&!vigente(atual)){parar();$('big').hidden=true;atual=null}desenhar()}
+setInterval(expirar,60000);
 function el(tag,props,...f){const e=Object.assign(document.createElement(tag),props);e.append(...f);return e}
 const hora=i=>new Date(i.id).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 function desenhar(){
@@ -84,9 +89,9 @@ function desenhar(){
   const x=el('button',{textContent:'Apagar',onclick:()=>{if(!admin())return;if(x.dataset.ok){cancelar();itens=itens.filter(v=>v!==i);tx(s=>s.delete(i.id));desenhar()}else{x.dataset.ok=1;x.textContent='Confirmar?'}}});
   return el('div',{className:'item'},el('img',{src:i.img,alt:'Foto das '+hora(i)}),t,el('div',{className:'row'},g,h,x))}));
 }
-$('foto').onchange=e=>{const f=e.target.files[0],token=epoch;if(!f||!db||!admin())return;const u=URL.createObjectURL(f),im=new Image();
+$('foto').onchange=e=>{const f=e.target.files[0],token=epoch;if(!f||!ready||limpando||!admin())return;const u=URL.createObjectURL(f),im=new Image();
  im.onload=()=>{if(token!==epoch||!admin()){URL.revokeObjectURL(u);return}hoje=new Date().toLocaleDateString('sv');const k=Math.min(1,1000/Math.max(im.width,im.height)),c=el('canvas',{width:im.width*k,height:im.height*k});c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
-  const i={id:Date.now(),dia:hoje,img:c.toDataURL('image/jpeg',.8),texto:''};itens.push(i);ver=hoje;salvar(i);desenhar()};
+  let id=Date.now();while(itens.some(i=>i.id===id))id++;const i={id,dia:hoje,img:c.toDataURL('image/jpeg',.8),texto:''};itens.push(i);ver=hoje;salvar(i);desenhar()};
  im.onerror=()=>{URL.revokeObjectURL(u);aviso('Não consegui abrir essa imagem. Tente outra foto.')};im.src=u;e.target.value=''};
 function cancelar(){epoch++;if(rec){rec.cancelada=true;if(rec.state!=='inactive')rec.stop();rec.stream.getTracks().forEach(t=>t.stop())}}
 async function gravar(i){if(!admin())return;
@@ -100,16 +105,16 @@ async function gravar(i){if(!admin())return;
 function parar(){if(som){som.pause();som=null}if(window.speechSynthesis)speechSynthesis.cancel()}
 function ouvir(){parar();if(atual.audio){som=new Audio(atual.audio);som.play().catch(()=>aviso('Não consegui tocar o áudio.'))}else if(atual.texto&&window.speechSynthesis){const f=new SpeechSynthesisUtterance(atual.texto);const v=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith('pt'));if(!v){alert('Nenhuma voz local em português disponível.');return}f.voice=v;f.lang=v.lang;speechSynthesis.speak(f)}}
 function marcar(){document.querySelectorAll('[data-r]').forEach(b=>{b.className=atual.r===b.dataset.r?'on':'';b.setAttribute('aria-pressed',String(atual.r===b.dataset.r))})}
-function abrir(i){atual=i;$('bImg').src=i.img;$('frase').textContent=i.texto;$('ouvir').hidden=!(i.audio||i.texto);$('big').hidden=false;marcar();$('voltar').focus()}
-document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{atual.r=atual.r===b.dataset.r?'':b.dataset.r;salvar(atual);marcar();desenhar()});
+function abrir(i){if(!vigente(i)){expirar();return}atual=i;$('bImg').src=i.img;$('frase').textContent=i.texto;$('ouvir').hidden=!(i.audio||i.texto);$('big').hidden=false;marcar();$('voltar').focus()}
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{if(!atual||limpando||!vigente(atual)){expirar();return}atual.r=atual.r===b.dataset.r?'':b.dataset.r;salvar(atual);marcar();desenhar()});
 $('ouvir').onclick=ouvir;$('voltar').onclick=()=>{parar();$('big').hidden=true};
 function aba(r){if(r&&!admin())return;if(!r){unlocked=false;clearTimeout(timer);cancelar();}$('registrar').hidden=!r;$('contar').hidden=r;$('tR').className=r?'on':'';$('tC').className=r?'':'on';desenhar()}
 $('tC').onclick=()=>aba(false);$('tR').onclick=requestAdmin;
-$('limpar').onclick=()=>{if(!admin()||!db||!confirm('Apagar todos os registros de todos os dias?'))return;cancelar();const t=db.transaction('f','readwrite');t.objectStore('f').clear();t.oncomplete=()=>{itens=[];desenhar();aviso('Registros apagados.')};t.onerror=semSalvar;t.onabort=semSalvar};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){gateEpoch++;if($('gate').open)$('gate').close();lock();parar()}});
+$('limpar').onclick=()=>{if(!admin()||!ready||limpando||!confirm('Apagar todas as fotos, frases, gravações e reações de todos os dias? Esta ação não pode ser desfeita. O PIN será mantido.'))return;limpando=true;cancelar();lock();parar();$('big').hidden=true;atual=null;const t=db.transaction('f','readwrite');t.objectStore('f').clear();t.oncomplete=()=>{itens=[];limpando=false;$('bImg').removeAttribute('src');$('frase').textContent='';$('foto').value='';desenhar();aviso('Todos os registros foram apagados.')};t.onabort=()=>{limpando=false;semSalvar()}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){expirar();return}if(document.hidden){gateEpoch++;if($('gate').open)$('gate').close();lock();parar()}});
 desenhar();
 try{const q=indexedDB.open('meudia',1);q.onupgradeneeded=()=>q.result.createObjectStore('f',{keyPath:'id'});
- q.onsuccess=()=>{db=q.result;const g=db.transaction('f').objectStore('f').getAll();g.onsuccess=()=>{itens=g.result.concat(itens.filter(i=>!g.result.some(v=>v.id===i.id)));itens.forEach(salvar);desenhar()}};
+ q.onsuccess=()=>{db=q.result;const g=db.transaction('f').objectStore('f').getAll();g.onsuccess=()=>{const registros=g.result;itens=registros.filter(vigente);const t=db.transaction('f','readwrite');registros.filter(i=>!vigente(i)).forEach(i=>t.objectStore('f').delete(i.id));t.oncomplete=()=>{ready=true;desenhar()};t.onabort=semSalvar};g.onerror=semSalvar};
  q.onerror=semSalvar}catch(e){semSalvar()}
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
 </body></html>
