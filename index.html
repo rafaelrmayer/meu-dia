@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Meu Dia — protótipo v0.3</title>
+<title>Meu Dia — protótipo v0.4</title>
 
 <meta name="claude:search" content="Diário visual com fotos e voz. Um adulto registra momentos do dia e a pessoa toca nas fotos para mostrar o que aconteceu. Protótipo de apoio à comunicação.">
 <style>
@@ -31,12 +31,11 @@ h1::after{content:"";width:22px;height:22px;background:#b8322a;border-radius:4px
 button,.btn{border-radius:14px 9px 15px 10px}
 .item,#grid button{border:2px solid var(--ink);border-radius:5px 12px 6px 10px}
 #dias{display:flex;align-items:center;gap:8px;margin-bottom:10px}#dias p{flex:1;text-align:center;margin:0}#dias button:disabled{opacity:.3}
-dialog{background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:12px;max-width:420px;width:calc(100% - 32px)}dialog::backdrop{background:#0009}dialog input{display:block;width:100%;font:inherit;padding:12px;margin:8px 0} :focus-visible{outline:3px solid var(--ink);outline-offset:3px}</style><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-192.png">
+dialog{background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:12px;max-width:420px;width:calc(100% - 32px)}dialog::backdrop{background:#0009}dialog input{display:block;width:100%;font:inherit;padding:12px;margin:8px 0} :focus-visible{outline:3px solid var(--ink);outline-offset:3px}#calendario{margin:16px 0}#cal,#semana{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}#semana{text-align:center;font:14px system-ui;margin-bottom:4px}#cal button{padding:4px 0;min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 16px system-ui;border:1px solid transparent}#cal button:disabled{opacity:.35}#cal button[aria-pressed=true]{background:var(--ac);color:var(--on);border-color:var(--ink)}#cal .dot{font-size:12px;line-height:12px;color:#b8322a}#cal button[aria-pressed=true] .dot{color:var(--on)}.legenda{font-size:14px;margin-top:8px}#data{font-weight:600;text-align:center}#grid{display:block}.periodo{margin:16px 0}.periodo h2{font-size:1.2rem;margin:8px 0}.fotos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:350px){#cal{gap:2px}#cal button{font-size:14px}}</style><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-192.png">
 </head><body>
-<main><p role="note">Protótipo v0.3 — somente dados fictícios. Armazenamento local não criptografado.</p>
+<main><p role="note">Protótipo v0.4 — somente dados fictícios. Armazenamento local não criptografado.</p>
 <h1>Meu dia</h1><svg id="traco" viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 11C40 3 120 4 190 7S280 6 297 3c-8 6-40 9-90 9S60 11 8 16Z"/></svg>
-<div id="dias"><button id="ant" aria-label="Dia anterior">‹</button><p id="data"></p><button id="prox" aria-label="Dia seguinte">›</button></div>
-<div class="row"><button id="tC" class="on">Contar</button><button id="tR">Registrar</button></div>
+<div class="row"><button id="tC" class="on" aria-pressed="true">Contar</button><button id="tR" aria-pressed="false">Registrar</button></div><section id="calendario" aria-label="Calendário de momentos"><div id="dias"><button id="ant" aria-label="Mês anterior">‹</button><p id="mes" aria-live="polite"></p><button id="prox" aria-label="Mês seguinte">›</button></div><div id="semana" aria-hidden="true"></div><div id="cal"></div><p class="legenda">● Dia com momentos</p><p id="data" aria-live="polite"></p></section>
 <p id="aviso" role="status"></p>
 <section id="contar"><div id="grid"></div></section>
 <section id="registrar" hidden><button id="bloquear">Bloquear área administrativa</button><label class="btn on">📷 Tirar foto<input id="foto" type="file" accept="image/*" capture="environment"></label><div id="lista"></div><button id="limpar">Limpar todos os dados</button><p>Os momentos são mantidos por até 30 dias e removidos quando o aplicativo está em uso. Sem cadastro ou envio de fotos e áudios.</p><a href="privacidade.html">Privacidade</a></section>
@@ -61,9 +60,13 @@ $('bloquear').onclick=lock;
 for(const ev of ['pointerdown','keydown','input'])document.addEventListener(ev,()=>{if(unlocked)renew()},{capture:true});
 let hoje=new Date().toLocaleDateString('sv');
 let ver=hoje;
-const dias=()=>[...new Set([...itens.map(i=>i.dia),hoje])].sort();
-function mudar(n){cancelar();const d=dias();ver=d[d.indexOf(ver)+n]||ver;desenhar()}
+let mes=hoje.slice(0,7);
+const dataLocal=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+function limite(){const d=new Date();d.setDate(d.getDate()-30);return dataLocal(d)}
+function periodo(id){const h=new Date(id).getHours();return h<12?'Manhã':h<18?'Tarde':'Noite'}
+function mudar(n){cancelar();const d=new Date(mes+'-01T12:00');d.setMonth(d.getMonth()+n);const m=dataLocal(d).slice(0,7);if(m<limite().slice(0,7)||m>hoje.slice(0,7))return;mes=m;ver=m===hoje.slice(0,7)?hoje:m===limite().slice(0,7)?limite():m+'-01';desenhar();$(n<0?'ant':'prox').focus()}
 $('ant').onclick=()=>mudar(-1);$('prox').onclick=()=>mudar(1);
+function calendario(){const d=new Date(mes+'-01T12:00'),fim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),min=limite();$('mes').textContent=d.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});$('ant').disabled=mes<=min.slice(0,7);$('prox').disabled=mes>=hoje.slice(0,7);$('semana').replaceChildren(...['D','S','T','Q','Q','S','S'].map(x=>el('span',{textContent:x})));const marcados=new Set(itens.filter(i=>vigente(i)&&(unlocked||!i.oculta)).map(i=>i.dia));const cells=Array.from({length:d.getDay()},()=>el('span',{}));for(let n=1;n<=fim;n++){const dia=mes+'-'+String(n).padStart(2,'0'),tem=marcados.has(dia);const b=el('button',{type:'button',disabled:dia<min||dia>hoje,onclick:()=>{cancelar();ver=dia;desenhar();$('cal').querySelector('[aria-pressed="true"]')?.focus()}},String(n));b.setAttribute('aria-label',new Date(dia+'T12:00').toLocaleDateString('pt-BR',{dateStyle:'full'})+(tem?', com momentos':''));b.setAttribute('aria-pressed',String(dia===ver));if(dia===hoje)b.setAttribute('aria-current','date');if(tem){const dot=el('span',{className:'dot',textContent:'●'});dot.setAttribute('aria-hidden','true');b.append(dot)}cells.push(b)}$('cal').replaceChildren(...cells)}
 const aviso=t=>$('aviso').textContent=t;
 const semSalvar=()=>aviso('Não foi possível salvar neste aparelho. As fotos somem ao fechar a página.');
 function tx(fn){try{const s=db.transaction('f','readwrite');s.onerror=s.onabort=semSalvar;fn(s.objectStore('f'))}catch(e){semSalvar()}}
@@ -76,12 +79,12 @@ setInterval(expirar,60000);
 function el(tag,props,...f){const e=Object.assign(document.createElement(tag),props);e.append(...f);return e}
 const hora=i=>new Date(i.id).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 function desenhar(){
- hoje=new Date().toLocaleDateString('sv');const d=dias();if(!d.includes(ver))ver=hoje;
+ hoje=dataLocal(new Date());if(ver<limite()||ver>hoje)ver=hoje;mes=ver.slice(0,7);calendario();
  $('data').textContent=new Date(ver+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
- $('ant').disabled=ver===d[0];$('prox').disabled=ver===d[d.length-1];
- const dia=itens.filter(i=>i.dia===ver).sort((a,b)=>a.id-b.id),vis=dia.filter(i=>!i.oculta);
- $('grid').replaceChildren(...vis.map(i=>el('button',{onclick:()=>abrir(i)},el('img',{src:i.img,alt:i.texto||'Foto das '+hora(i)}),({gostei:'👍 ',nao:'👎 ',denovo:'🔁 '}[i.r]||'')+hora(i))));
- if(!vis.length)$('grid').append(el('p',{textContent:'Ainda não há fotos neste dia. Toque em Registrar para tirar a primeira.'}));
+
+ const dia=itens.filter(i=>vigente(i)&&i.dia===ver).sort((a,b)=>a.id-b.id),vis=dia.filter(i=>!i.oculta);
+ $('grid').replaceChildren(...['Manhã','Tarde','Noite'].map(p=>{const fotos=vis.filter(i=>periodo(i.id)===p);if(!fotos.length)return null;return el('section',{className:'periodo'},el('h2',{textContent:p}),el('div',{className:'fotos'},...fotos.map(i=>el('button',{onclick:()=>abrir(i)},el('img',{src:i.img,alt:i.texto||'Foto das '+hora(i)}),({gostei:'👍 ',nao:'👎 ',denovo:'🔁 '}[i.r]||'')+hora(i)))))}).filter(Boolean));
+ if(!vis.length)$('grid').append(el('p',{textContent:'Nenhum momento registrado neste dia.'}));
  $('lista').replaceChildren(...(unlocked?dia:[]).map(i=>{
   const t=el('input',{type:'text',value:i.texto||'',placeholder:'Frase curta (opcional)',onchange:()=>{if(!admin())return;i.texto=t.value;salvar(i);desenhar()}});
   const g=el('button',{textContent:rec&&rec.item===i?'⏹ Parar':i.audio?'🎙 Regravar':'🎙 Gravar voz',onclick:()=>gravar(i)});
@@ -108,7 +111,7 @@ function marcar(){document.querySelectorAll('[data-r]').forEach(b=>{b.className=
 function abrir(i){if(!vigente(i)){expirar();return}atual=i;$('bImg').src=i.img;$('frase').textContent=i.texto;$('ouvir').hidden=!(i.audio||i.texto);$('big').hidden=false;marcar();$('voltar').focus()}
 document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{if(!atual||limpando||!vigente(atual)){expirar();return}atual.r=atual.r===b.dataset.r?'':b.dataset.r;salvar(atual);marcar();desenhar()});
 $('ouvir').onclick=ouvir;$('voltar').onclick=()=>{parar();$('big').hidden=true};
-function aba(r){if(r&&!admin())return;if(!r){unlocked=false;clearTimeout(timer);cancelar();}$('registrar').hidden=!r;$('contar').hidden=r;$('tR').className=r?'on':'';$('tC').className=r?'':'on';desenhar()}
+function aba(r){if(r&&!admin())return;if(!r){unlocked=false;clearTimeout(timer);cancelar();}$('registrar').hidden=!r;$('contar').hidden=r;$('tR').className=r?'on':'';$('tC').className=r?'':'on';$('tC').setAttribute('aria-pressed',String(!r));$('tR').setAttribute('aria-pressed',String(r));desenhar()}
 $('tC').onclick=()=>aba(false);$('tR').onclick=requestAdmin;
 $('limpar').onclick=()=>{if(!admin()||!ready||limpando||!confirm('Apagar todas as fotos, frases, gravações e reações de todos os dias? Esta ação não pode ser desfeita. O PIN será mantido.'))return;limpando=true;cancelar();lock();parar();$('big').hidden=true;atual=null;const t=db.transaction('f','readwrite');t.objectStore('f').clear();t.oncomplete=()=>{itens=[];limpando=false;$('bImg').removeAttribute('src');$('frase').textContent='';$('foto').value='';desenhar();aviso('Todos os registros foram apagados.')};t.onabort=()=>{limpando=false;semSalvar()}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){expirar();return}if(document.hidden){gateEpoch++;if($('gate').open)$('gate').close();lock();parar()}});
