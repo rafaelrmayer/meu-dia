@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Meu Dia — protótipo v0.1</title>
+<title>Meu Dia — protótipo v0.2</title>
 
 <meta name="claude:search" content="Diário visual com fotos e voz. Um adulto registra momentos do dia e a pessoa toca nas fotos para mostrar o que aconteceu. Protótipo de apoio à comunicação.">
 <style>
@@ -31,21 +31,34 @@ h1::after{content:"";width:22px;height:22px;background:#b8322a;border-radius:4px
 button,.btn{border-radius:14px 9px 15px 10px}
 .item,#grid button{border:2px solid var(--ink);border-radius:5px 12px 6px 10px}
 #dias{display:flex;align-items:center;gap:8px;margin-bottom:10px}#dias p{flex:1;text-align:center;margin:0}#dias button:disabled{opacity:.3}
-</style><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-192.png">
+dialog{background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:12px;max-width:420px;width:calc(100% - 32px)}dialog::backdrop{background:#0009}dialog input{display:block;width:100%;font:inherit;padding:12px;margin:8px 0} :focus-visible{outline:3px solid var(--ink);outline-offset:3px}</style><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-192.png">
 </head><body>
-<main><p role="note">Protótipo v0.1 — somente dados fictícios. Armazenamento local não criptografado.</p>
+<main><p role="note">Protótipo v0.2 — somente dados fictícios. Armazenamento local não criptografado.</p>
 <h1>Meu dia</h1><svg id="traco" viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 11C40 3 120 4 190 7S280 6 297 3c-8 6-40 9-90 9S60 11 8 16Z"/></svg>
 <div id="dias"><button id="ant" aria-label="Dia anterior">‹</button><p id="data"></p><button id="prox" aria-label="Dia seguinte">›</button></div>
 <div class="row"><button id="tC" class="on">Contar</button><button id="tR">Registrar</button></div>
 <p id="aviso" role="status"></p>
 <section id="contar"><div id="grid"></div></section>
-<section id="registrar" hidden><label class="btn on">📷 Tirar foto<input id="foto" type="file" accept="image/*" capture="environment"></label><div id="lista"></div><button id="limpar">Apagar todos os registros</button></section>
-</main>
+<section id="registrar" hidden><button id="bloquear">Bloquear área administrativa</button><label class="btn on">📷 Tirar foto<input id="foto" type="file" accept="image/*" capture="environment"></label><div id="lista"></div><button id="limpar">Apagar todos os registros</button></section>
+<dialog id="gate" aria-labelledby="gateTitle"><form id="gateForm"><h2 id="gateTitle">Área administrativa</h2><p id="gateHint"></p><label for="pin">PIN de 6 dígitos</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"><div id="confirmBox" hidden><label for="pin2">Confirmar PIN</label><input id="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div><p id="gateStatus" role="status"></p><div class="row"><button type="submit">Continuar</button><button type="button" id="gateCancel">Cancelar</button></div></form></dialog></main>
 <div id="big" hidden><img id="bImg" alt="Foto escolhida"><p id="frase"></p>
 <div class="row" id="reacoes"><button data-r="gostei">👍<br>Gostei</button><button data-r="nao">👎<br>Não gostei</button><button data-r="denovo">🔁<br>Quero de novo</button></div>
 <div class="row"><button id="ouvir">🔊 Ouvir</button><button id="voltar">Voltar</button></div></div>
 <script>
 const $=id=>document.getElementById(id);let db,itens=[],atual,rec,som,pending=false,epoch=0;
+let unlocked=false,deadline=0,timer,failures=0,blockedUntil=0,busy=false,gateEpoch=0;
+const PINKEY='meudia.admin.v1';
+const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+async function derive(pin,salt){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:210000},key,256))}
+function stored(){const raw=localStorage.getItem(PINKEY);if(!raw)return null;const v=JSON.parse(raw);if(!/^[0-9a-f]{32}$/.test(v.salt)||!/^[0-9a-f]{64}$/.test(v.hash))throw Error('PIN inválido');return v}
+function admin(){if(unlocked&&Date.now()>=deadline){lock();return false}return unlocked}
+function renew(){if(!unlocked)return;if(Date.now()>=deadline){lock();return}deadline=Date.now()+30000;clearTimeout(timer);timer=setTimeout(lock,30000)}
+function lock(){unlocked=false;clearTimeout(timer);aba(false);$('lista').replaceChildren()}
+function requestAdmin(){if(admin()){aba(true);return}if(!db||!crypto.subtle){aviso('Área administrativa indisponível. Use HTTPS e armazenamento local.');return}try{const setup=!stored();$('gateHint').textContent=setup?'Crie um PIN para proteger a área de registro. Guarde-o: não há recuperação nesta versão.':'Digite seu PIN para registrar momentos.';$('confirmBox').hidden=!setup;$('pin').value=$('pin2').value='';$('gateStatus').textContent='';$('gate').showModal();$('pin').focus()}catch(e){aviso('Não foi possível acessar a configuração do PIN.')}}
+$('gateForm').onsubmit=async e=>{e.preventDefault();if(busy)return;if(Date.now()<blockedUntil){$('gateStatus').textContent='Aguarde 30 segundos após as tentativas incorretas.';return}const pin=$('pin').value,token=gateEpoch;if(!/^[0-9]{6}$/.test(pin))return;busy=true;try{const v=stored();if(!v){if(pin!==$('pin2').value){$('gateStatus').textContent='Os PINs não coincidem.';return}const salt=crypto.getRandomValues(new Uint8Array(16)),hash=await derive(pin,salt);if(token!==gateEpoch||!$('gate').open)return;localStorage.setItem(PINKEY,JSON.stringify({salt:hex(salt),hash}))}else{const salt=Uint8Array.from(v.salt.match(/../g),x=>parseInt(x,16)),hash=await derive(pin,salt);if(token!==gateEpoch||!$('gate').open)return;if(hash!==v.hash){if(++failures>=5){blockedUntil=Date.now()+30000;failures=0}$('gateStatus').textContent='PIN incorreto.';return}}failures=0;unlocked=true;deadline=Date.now()+30000;$('gate').close();aba(true);renew()}catch(e){$('gateStatus').textContent='Não foi possível verificar o PIN.'}finally{busy=false;$('pin').value=$('pin2').value=''}};
+$('gateCancel').onclick=()=>$('gate').close();$('gate').onclose=()=>{gateEpoch++;$('pin').value=$('pin2').value='';$('tR').focus()};
+$('bloquear').onclick=lock;
+for(const ev of ['pointerdown','keydown','input'])document.addEventListener(ev,()=>{if(unlocked)renew()},{capture:true});
 let hoje=new Date().toLocaleDateString('sv');
 let ver=hoje;
 const dias=()=>[...new Set([...itens.map(i=>i.dia),hoje])].sort();
@@ -64,23 +77,23 @@ function desenhar(){
  const dia=itens.filter(i=>i.dia===ver).sort((a,b)=>a.id-b.id),vis=dia.filter(i=>!i.oculta);
  $('grid').replaceChildren(...vis.map(i=>el('button',{onclick:()=>abrir(i)},el('img',{src:i.img,alt:i.texto||'Foto das '+hora(i)}),({gostei:'👍 ',nao:'👎 ',denovo:'🔁 '}[i.r]||'')+hora(i))));
  if(!vis.length)$('grid').append(el('p',{textContent:'Ainda não há fotos neste dia. Toque em Registrar para tirar a primeira.'}));
- $('lista').replaceChildren(...dia.map(i=>{
-  const t=el('input',{type:'text',value:i.texto||'',placeholder:'Frase curta (opcional)',onchange:()=>{i.texto=t.value;salvar(i);desenhar()}});
+ $('lista').replaceChildren(...(unlocked?dia:[]).map(i=>{
+  const t=el('input',{type:'text',value:i.texto||'',placeholder:'Frase curta (opcional)',onchange:()=>{if(!admin())return;i.texto=t.value;salvar(i);desenhar()}});
   const g=el('button',{textContent:rec&&rec.item===i?'⏹ Parar':i.audio?'🎙 Regravar':'🎙 Gravar voz',onclick:()=>gravar(i)});
-  const h=el('button',{textContent:i.oculta?'Mostrar':'Esconder',onclick:()=>{i.oculta=!i.oculta;salvar(i);desenhar()}});
-  const x=el('button',{textContent:'Apagar',onclick:()=>{if(x.dataset.ok){cancelar();itens=itens.filter(v=>v!==i);tx(s=>s.delete(i.id));desenhar()}else{x.dataset.ok=1;x.textContent='Confirmar?'}}});
+  const h=el('button',{textContent:i.oculta?'Mostrar':'Esconder',onclick:()=>{if(!admin())return;i.oculta=!i.oculta;salvar(i);desenhar()}});
+  const x=el('button',{textContent:'Apagar',onclick:()=>{if(!admin())return;if(x.dataset.ok){cancelar();itens=itens.filter(v=>v!==i);tx(s=>s.delete(i.id));desenhar()}else{x.dataset.ok=1;x.textContent='Confirmar?'}}});
   return el('div',{className:'item'},el('img',{src:i.img,alt:'Foto das '+hora(i)}),t,el('div',{className:'row'},g,h,x))}));
 }
-$('foto').onchange=e=>{const f=e.target.files[0],token=epoch;if(!f||!db)return;const u=URL.createObjectURL(f),im=new Image();
- im.onload=()=>{if(token!==epoch){URL.revokeObjectURL(u);return}hoje=new Date().toLocaleDateString('sv');const k=Math.min(1,1000/Math.max(im.width,im.height)),c=el('canvas',{width:im.width*k,height:im.height*k});c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+$('foto').onchange=e=>{const f=e.target.files[0],token=epoch;if(!f||!db||!admin())return;const u=URL.createObjectURL(f),im=new Image();
+ im.onload=()=>{if(token!==epoch||!admin()){URL.revokeObjectURL(u);return}hoje=new Date().toLocaleDateString('sv');const k=Math.min(1,1000/Math.max(im.width,im.height)),c=el('canvas',{width:im.width*k,height:im.height*k});c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
   const i={id:Date.now(),dia:hoje,img:c.toDataURL('image/jpeg',.8),texto:''};itens.push(i);ver=hoje;salvar(i);desenhar()};
  im.onerror=()=>{URL.revokeObjectURL(u);aviso('Não consegui abrir essa imagem. Tente outra foto.')};im.src=u;e.target.value=''};
 function cancelar(){epoch++;if(rec){rec.cancelada=true;if(rec.state!=='inactive')rec.stop();rec.stream.getTracks().forEach(t=>t.stop())}}
-async function gravar(i){
+async function gravar(i){if(!admin())return;
  if(rec){if(rec.item===i&&rec.state!=='inactive')rec.stop();return}if(pending)return;pending=true;const token=epoch;let stream;
- try{stream=await navigator.mediaDevices.getUserMedia({audio:true});if(token!==epoch||!itens.includes(i)){stream.getTracks().forEach(t=>t.stop());return}const partes=[],m=new MediaRecorder(stream);rec=m;m.item=i;
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:true});if(token!==epoch||!admin()||!itens.includes(i)){stream.getTracks().forEach(t=>t.stop());return}const partes=[],m=new MediaRecorder(stream);rec=m;m.item=i;
  m.ondataavailable=e=>partes.push(e.data);
- m.onstop=()=>{clearTimeout(m.timer);stream.getTracks().forEach(t=>t.stop());if(rec===m)rec=null;if(!m.cancelada&&token===epoch&&itens.includes(i)){const r=new FileReader();r.onload=()=>{if(token===epoch&&itens.includes(i)){i.audio=r.result;salvar(i);desenhar()}};r.readAsDataURL(new Blob(partes,{type:m.mimeType}))}desenhar()};
+ m.onstop=()=>{clearTimeout(m.timer);stream.getTracks().forEach(t=>t.stop());if(rec===m)rec=null;if(!m.cancelada&&token===epoch&&itens.includes(i)){const r=new FileReader();r.onload=()=>{if(token===epoch&&admin()&&itens.includes(i)){i.audio=r.result;salvar(i);desenhar()}};r.readAsDataURL(new Blob(partes,{type:m.mimeType}))}desenhar()};
  m.start();m.timer=setTimeout(()=>{if(m.state!=='inactive')m.stop()},30000);desenhar()}
  catch(e){stream?.getTracks().forEach(t=>t.stop());rec=null;aviso('Microfone indisponível.')}finally{pending=false}
 }
@@ -90,10 +103,10 @@ function marcar(){document.querySelectorAll('[data-r]').forEach(b=>{b.className=
 function abrir(i){atual=i;$('bImg').src=i.img;$('frase').textContent=i.texto;$('ouvir').hidden=!(i.audio||i.texto);$('big').hidden=false;marcar();$('voltar').focus()}
 document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{atual.r=atual.r===b.dataset.r?'':b.dataset.r;salvar(atual);marcar();desenhar()});
 $('ouvir').onclick=ouvir;$('voltar').onclick=()=>{parar();$('big').hidden=true};
-function aba(r){if(!r)cancelar();$('registrar').hidden=!r;$('contar').hidden=r;$('tR').className=r?'on':'';$('tC').className=r?'':'on';desenhar()}
-$('tC').onclick=()=>aba(false);$('tR').onclick=()=>aba(true);
-$('limpar').onclick=()=>{if(!db||!confirm('Apagar todos os registros de todos os dias?'))return;cancelar();const t=db.transaction('f','readwrite');t.objectStore('f').clear();t.oncomplete=()=>{itens=[];desenhar();aviso('Registros apagados.')};t.onerror=semSalvar;t.onabort=semSalvar};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelar();parar()}});
+function aba(r){if(r&&!admin())return;if(!r){unlocked=false;clearTimeout(timer);cancelar();}$('registrar').hidden=!r;$('contar').hidden=r;$('tR').className=r?'on':'';$('tC').className=r?'':'on';desenhar()}
+$('tC').onclick=()=>aba(false);$('tR').onclick=requestAdmin;
+$('limpar').onclick=()=>{if(!admin()||!db||!confirm('Apagar todos os registros de todos os dias?'))return;cancelar();const t=db.transaction('f','readwrite');t.objectStore('f').clear();t.oncomplete=()=>{itens=[];desenhar();aviso('Registros apagados.')};t.onerror=semSalvar;t.onabort=semSalvar};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){gateEpoch++;if($('gate').open)$('gate').close();lock();parar()}});
 desenhar();
 try{const q=indexedDB.open('meudia',1);q.onupgradeneeded=()=>q.result.createObjectStore('f',{keyPath:'id'});
  q.onsuccess=()=>{db=q.result;const g=db.transaction('f').objectStore('f').getAll();g.onsuccess=()=>{itens=g.result.concat(itens.filter(i=>!g.result.some(v=>v.id===i.id)));itens.forEach(salvar);desenhar()}};
